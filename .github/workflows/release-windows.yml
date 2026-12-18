@@ -1,0 +1,47 @@
+name: Build Windows Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller
+
+      - name: Generate icon and build standalone EXE
+        shell: pwsh
+        run: |
+          python -c "import antigravity_switcher as m, shutil; p = m.ensure_tray_icon_file(); shutil.copy2(p, 'tray_icon.ico')"
+          pyinstaller --noconfirm --clean --onefile --windowed --icon tray_icon.ico --name AntigravitySwitcher antigravity_switcher.py
+
+      - name: Build Windows 11 Setup Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y }
+          & $iscc AntigravitySwitcher.iss
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/AntigravitySwitcher.exe
+            Output/AntigravitySwitcherSetup.exe
